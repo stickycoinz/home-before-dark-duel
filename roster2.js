@@ -174,7 +174,7 @@
 
   // ------------------------------------------------------------------ PAPA COLE: lets you go first
   add('cole', {
-    name: 'PAPA COLE', tag: 'CANE MASTER', hue: 'volt', col: '#e8a83c', life: 950, walk: 2.3, back: 2.2, jump: [11.4, 0.6, 3.6], w: 24, h: 112, ch: 68, dash: { f: 19, v: 7.6 }, bdash: { f: 20, v: -8 },
+    name: 'PAPA COLE', tag: 'CANE MASTER', rep: 0.8, hue: 'volt', col: '#e8a83c', life: 950, walk: 2.3, back: 2.2, jump: [11.4, 0.6, 3.6], w: 24, h: 112, ch: 68, dash: { f: 19, v: 7.6 }, bdash: { f: 20, v: -8 },
     plan: ['Patient. The cane is long and he has seen it all before.', 'Try It catches any hit, high or low, and gives it back.', 'Hook them in with the crook, trip them, walk away.', 'The slipper goes over their shots. Belt or slipper, they choose.'],
     combos: [['MANNERS', '5L 5M 5H 5S'], ['SIT DOWN', '2L 2M 1S'], ['GET UP', '2H 8 jM jH'], ['OLD SCHOOL', '5M 5H 5S 5U']],
     moves: {
