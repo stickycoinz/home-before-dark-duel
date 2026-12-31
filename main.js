@@ -94,7 +94,7 @@
     while (acc > NC - 1e-4 && did++ < 6 && !L.done) { acc -= NC; if (L.stuck()) { L.fix(); L.settle(); acc = 0; break; } var lead = L.far === undefined ? 0 : L.cur - (L.far + (now - n.hisAt) * 60 + n.rtt * 0.03); n.lead = n.lead * 0.95 + lead * 0.05; if (n.lead > 1.2 && L.cur % 8 === 0 && L.eased !== L.cur) { L.eased = L.cur; continue; } L.press(Net.pack(view === 'fight' ? inputs()[0] : Duel.none())); L.step(); }
     L.fix(); L.settle(); g.events = L.out; L.out = []; happen(); if (net !== n) return; g.events = []; measure(); if (L.bad) netFail('THE TWO GAMES DRIFTED APART');
   }
-  function buddy(w, h) { var n = net; if (!n) return; A.body(Math.round(n.rtt) + ' ms', w / 2, 108, 11, n.rtt < 110 ? '#8fe39a' : n.rtt < 200 ? '#ffcf7a' : '#ff9a80'); if (now - n.hisAt > 0.8 && !n.roll.done) A.text('WAITING FOR YOUR BUDDY...', w / 2, h * 0.3, 24, GOLD, { out: INK, ow: 6 }); }
+  function buddy(w, h) { var n = net; if (!n) return; A.body(Math.round(n.rtt) + ' ms', w / 2, h - 60, 12, n.rtt < 110 ? '#8fe39a' : n.rtt < 200 ? '#ffcf7a' : '#ff9a80'); if (now - n.hisAt > 0.8 && !n.roll.done) A.text('WAITING FOR YOUR BUDDY...', w / 2, h * 0.3, 24, GOLD, { out: INK, ow: 6 }); }
   function tick() {
     var ins = inputs(); if (mode === 'cpu') ins[1] = g.think(g.p[1], skill); if (mode === 'demo') { ins = [g.think(g.p[0], 0.8), g.think(g.p[1], 0.8)]; } if (mode === 'train') { ins[1] = g.dummy === 'fight back' ? g.think(g.p[1], 0.6) : g.doll(g.p[1]); g.p[0].meter = Math.max(g.p[0].meter, 200); }
     var pre = g.p.map(function (p) { return p.st; }); g.step(ins); happen(); measure(pre);
