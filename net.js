@@ -5,7 +5,7 @@
    Everything sent is the whole current state, so a lost or late message never matters: the next one says it all again. */
 var Net = (function () {
   'use strict';
-  var VER = 'd8', BTN = ['L', 'M', 'H', 'S', 'T', 'U'], REST = 5, AHEAD = 14, SPAN = 18;
+  var VER = 'd9', BTN = ['L', 'M', 'H', 'S', 'T', 'U'], REST = 5, AHEAD = 14, SPAN = 18;
   function pack(k) { var b = (k.x > 0 ? 2 : k.x < 0 ? 0 : 1) | (k.y > 0 ? 2 : k.y < 0 ? 0 : 1) << 2; BTN.forEach(function (n, i) { if (k[n]) b |= 16 << i; }); return b; }
   function unpack(v) { var k = { x: Math.min(2, v & 3) - 1, y: Math.min(2, v >> 2 & 3) - 1 }; BTN.forEach(function (n, i) { k[n] = v >> i + 4 & 1; }); return k; }
   function write(l) { return l.map(function (v) { return (v + 1296).toString(36).slice(-2); }).join(''); }

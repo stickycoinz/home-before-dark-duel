@@ -2,7 +2,7 @@
    Distances are street units, x to the right, y is height above the road. Same inputs in, same fight out. */
 var Duel = (function (Roster) {
   'use strict';
-  var STAGE = 1040, VIEW = 650, SHIFT = 600, ROUND = 60 * 60, RANK = { L: 1, M: 2, H: 3 };
+  var STAGE = 1040, VIEW = 650, SHIFT = 600, ROUND = 60 * 60, RANK = { L: 1, M: 2, H: 3 }, POKE = { '5L': 1, '2L': 1 }, OPEN = 0.8, RAPID = 0.75;
   var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, sign = function (v) { return v < 0 ? -1 : v > 0 ? 1 : 0; };
   var STREETS = ['maple', 'rush', 'moon', 'gale', 'sun', 'snow', 'lava', 'trees', 'flood', 'bounce'];
   // Browsers may round sine and friends differently, which would let two online players drift apart. These only add, multiply and take roots.
@@ -49,7 +49,7 @@ var Duel = (function (Roster) {
     if (p.st === 'pre') return key === '8S' || mv.sup; if (p.st === 'dash') return p.t > 5 && p.dir > 0; if (p.st !== 'atk') return false;
     var m = p.m, c = m.mv; if (c.chain && key === m.key && m.f >= c.s + 3 && m.f < c.s + 14 && m.n < c.chain) return true; if (!m.hit || m.since > 15) return false; if (c.rek && mv.rek && key !== m.key && m.rek < 3 && (p.y > 0) === (key[0] === 'j')) return true;
     if (mv.sup) return !c.sup && (c.sp || c.multi || c.spc && m.hit === 1 || key[0] === 'j'); if (mv.spc) return !!c.sp || c.key[0] === 'j' && key === 'jS' && !c.spc && p.airAct; if (mv.thr) return false;
-    if (c.spc) return false; if (c.key[0] === 'j') return key[0] === 'j' && RANK[mv.btn] > RANK[c.btn]; if (!c.sp) return false; return RANK[mv.btn] > RANK[c.btn] || c.self && mv.btn === 'L' && c.btn === 'L' && m.selfn < 2;
+    if (c.spc) return false; if (c.key[0] === 'j') return key[0] === 'j' && RANK[mv.btn] > RANK[c.btn]; if (!c.sp) return false; return RANK[mv.btn] > RANK[c.btn] || mv.btn === 'L' && c.btn === 'L' && m.selfn < 2 && (c.self || key !== m.key && POKE[key] && POKE[m.key]); // standing and low light run into each other, three lights at most
   };
   G.begin = function (p, key) {
     var mv = p.f.moves[key], old = p.m, foe = this.foe(p), again = old && old.key === key && mv.chain && !old.fresh, sn = old && old.mv.btn === 'L' && mv.btn === 'L' ? old.selfn + 1 : 0; if (p.st === 'free') p.face = foe.x >= p.x ? 1 : -1;
@@ -168,7 +168,7 @@ var Duel = (function (Roster) {
     if (p.f.fifth && ++p.fifth >= 5) { p.fifth = 0; o = copy(o, { dmg: o.dmg + 42, up: o.up || (o.sup ? null : [4.5, 8]), kb: 8 }); this.ev('bang', { i: p.i, x: hx, y: hy }); }
     if (o.cash && q.shock) { var sk = q.shock; o = copy(o, { dmg: o.dmg + 20 * sk, up: sk > 2 ? [4, 10] : o.up }); q.shock = 0; q.shockT = 0; this.ev('cash', { i: p.i, x: q.x, y: q.y + 60, n: sk }); }
     heavy = o.dmg > 85; var counter = q.st === 'atk' && am && am.f < am.mv.s + am.mv.a && !am.mv.reload, wasUp = q.y > 0 || q.st === 'jug', punish = q.st === 'atk' && !counter; q.combo++; if (q.combo === 1) q.cs = 0; if (o.sup && !q.cs) q.cs = id || 1; var over = !this.sn && q.combo > (LONG[p.id] || ROUTE); /* loop all you like up to here; after that only a super keeps it going, anything else knocks them away */ q.scale = q.combo < 3 ? 1 : Math.max(o.sup ? 0.5 : 0.25, 1 - (q.combo - 2) * 0.11); if (counter && q.combo === 1) q.ctr = 1.2; else if (q.combo === 1) q.ctr = 1;
-    var stale = 1, key = !shot && !o.sup && p.m && p.m.key; if (q.combo === 1) q.used = {}; if (p.f.rep && key && q.used) { if (q.used[key] && q.used[key] !== id) stale = p.f.rep; else q.used[key] = id; } /* some fighters hit softer when they repeat a move in one combo */
+    var stale = 1, key = !shot && !o.sup && p.m && p.m.key; if (q.combo === 1) { q.used = {}; q.poke = key && POKE[key] ? 1 : 0; } else if (q.poke && !o.sup) stale = OPEN; /* a combo opened with a quick light pays less */ if (key && p.m.selfn) stale *= Math.pow(RAPID, p.m.selfn); /* and so does each extra light in a row */ if (p.f.rep && key && q.used) { if (q.used[key] && q.used[key] !== id) stale *= p.f.rep; else q.used[key] = id; } /* some fighters hit softer when they repeat a move in one combo */
     var dmg = Math.max(1, Math.round(o.dmg * q.scale * (q.ctr || 1) * stale)); q.life = Math.max(0, q.life - dmg); q.cdmg += dmg; q.flash = 4; this.tally[p.i] += dmg; if (!o.sup) this.gain(p, 4 + dmg / 14); this.gain(q, dmg / 22); q.lowHit = lvl === 'low' || hy < 45 ? 1 : 0; q.m = null; q.crouch = 0; q.lagOnly = 0; p.hits++; if (p.f.fuel && p.f.fuel.onhit) p.fuel = Math.min(p.f.fuel.n, p.fuel + p.f.fuel.onhit);
     if (o.shk) { q.shock = Math.min(3, q.shock + o.shk); q.shockT = 420; } if (o.plant) { q.runes = Math.min(4, q.runes + 1); q.runeT = 540; } if (o.slow) q.slow = o.slow; if (o.burn) q.burn = o.burn; if (o.ice) q.ice = 40; if (o.floaty) q.floaty = 80; this.proj.forEach(function (z) { if (z.own === q.i && z.frail) { z.dead = 1; } }); q.mark = q.mark || null;
     var dead = q.life <= 0, up = o.up; if (over) { up = [7, 5.5]; q.jug = 7; q.splat = 1; this.ev('route', { i: p.i, x: q.x, y: q.y + 70 }); } if (iced && (q.st === 'down' || q.st === 'rise')) { up = up || [2, 6]; q.jug = Math.max(q.jug, 3); } 
