@@ -8,7 +8,8 @@ var Duel = (function (Roster) {
   // Browsers may round sine and friends differently, which would let two online players drift apart. These only add, multiply and take roots.
   function far2(a, b) { return Math.sqrt(a * a + b * b); }
   function wave(h) { var s = 1; h -= 2 * Math.floor(h / 2); if (h > 1) { h -= 1; s = -1; } if (h > 0.5) h = 1 - h; var x = h * Math.PI, q = x * x; return s * x * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110))))); } // sine of h half turns
-  var ROUTE = 15, LONG = { viktor: 8, gourd: 8, unit: 8, storm: 8 }, BDCC = 7; // the frame a backdash may be crouched out of: just as its dodge ends
+  var ROUTE = 15, LONG = { viktor: 8, gourd: 8, unit: 8, storm: 8 }, BDCC = 7, WAKE = 24; // the frame a backdash may be crouched out of: just as its dodge ends
+  function hold(n) { return n < 6 ? 8 : n < 11 ? 6 : 4; } // how early a button may be pressed: generous at first, then the timing is on you
   function none() { return { x: 0, y: 0, L: 0, M: 0, H: 0, S: 0, T: 0, U: 0 }; }
 
   function Game(o) {
@@ -62,7 +63,7 @@ var Duel = (function (Roster) {
   G.step = function (ins) {
     var g = this, i; this.t++;
     var hx = this.halt; this.p.forEach(function (p, i) { // read the buttons first, so nothing pressed during a hit is lost
-      var n = ins[i] || none(), w = p.inp, k; p.was = w; p.inp = n; if (p.buf && !(g.stop > 0 || g.freeze > 0) && --p.buf.t <= 0) p.buf = null; if (p.tapT > 0) p.tapT--;
+      var n = ins[i] || none(), w = p.inp, k; p.was = w; p.inp = n; if (p.buf && !(g.stop > 0 || g.freeze > 0) && --p.buf.t <= 8 - hold(g.p[1 - i].combo)) p.buf = null; if (p.tapT > 0) p.tapT--;
       ['L', 'M', 'H', 'S', 'T', 'U'].forEach(function (b) { if (n[b] && !w[b]) p.buf = { b: b, t: 8, inp: { x: n.x, y: n.y } }; }); if (p.buf && p.buf.b === 'M' && n.L && !w.M || p.buf && p.buf.b === 'L' && n.M && !w.L) p.buf.b = 'T'; if (p.buf && n.S && n.H && (!w.S || !w.H)) p.buf.b = 'U';
       if (p.buf && p.buf.t > 5 && !p.buf.lock && (n.x || n.y)) { p.buf.inp = { x: n.x, y: n.y }; } // a hair of leniency: stick and button do not have to land on the same frame
       p.run = 0; if (n.x && n.x !== w.x) { if (p.tapX === n.x && p.tapT > 0) { p.run = n.x; p.tapT = 0; } else { p.tapX = n.x; p.tapT = 13; } } if (n.dash) p.run = n.dash; if (p.run) p.runB = p.run * 9; else if (p.runB && !(g.stop > 0 || g.freeze > 0)) p.runB -= sign(p.runB);
@@ -74,7 +75,7 @@ var Duel = (function (Roster) {
     if (this.phase === 'fight') { this.clock(); }
     if (this.phase === 'ko' && this.pt > 190) { if (this.wins[0] >= 2 || this.wins[1] >= 2) { if (this.phase !== 'over') { this.phase = 'over'; this.pt = 0; this.ev('over', { i: this.wins[0] > this.wins[1] ? 0 : 1 }); } } else { this.newRound(); return; } }
     for (i = 0; i < 2; i++) if (!(hx && hx.i === i)) this.act(this.p[i]); this.pals(); this.bodies(); this.throws(); for (i = 0; i < 2; i++) this.strike(this.p[(i + this.t) % 2]); this.shots();
-    this.p.forEach(function (p) { if (p.flash > 0) p.flash--; if (p.inv > 0) p.inv--; if (p.bdc > 0) p.bdc--; if (p.noThrow > 0) p.noThrow--; if (p.armT > 0) { p.armT--; if (!p.armT) p.arm = 0; } if (p.slow > 0) p.slow--; if (p.ice > 0) p.ice--; if (p.heavy > 0) p.heavy--; if (p.floaty > 0) p.floaty--; if (p.shockT > 0 && !--p.shockT) p.shock = 0; if (p.runeT > 0 && !--p.runeT) p.runes = 0; if (p.burn > 0 && g.phase === 'fight') { p.burn--; if (p.burn % 14 === 0) { p.life = Math.max(1, p.life - 4); g.ev('burn', { i: p.i, x: p.x, y: p.y + 60 }); } } if (p.mark && --p.mark.t <= 0) p.mark = null; var fu = p.f.fuel; if (fu && fu.regen && p.fuel < fu.n && g.phase === 'fight') { if (++p.fuelT >= (g.training ? 40 : fu.regen)) { p.fuelT = 0; p.fuel = Math.min(fu.n, p.fuel + 1); } } if (!p.stun && p.red > p.life) p.red = Math.max(p.life, p.red - 7); }); if (hx && --hx.t <= 0) { this.halt = null; this.ev('halt', { on: 0, i: 1 - hx.i }); }
+    this.p.forEach(function (p) { if (p.flash > 0) p.flash--; if (p.inv > 0) p.inv--; if (p.bdc > 0) p.bdc--; if (p.wake > 0) { if (p.st === 'free') p.wake--; else if (p.st !== 'bstun') p.wake = 0; } if (p.noThrow > 0) p.noThrow--; if (p.armT > 0) { p.armT--; if (!p.armT) p.arm = 0; } if (p.slow > 0) p.slow--; if (p.ice > 0) p.ice--; if (p.heavy > 0) p.heavy--; if (p.floaty > 0) p.floaty--; if (p.shockT > 0 && !--p.shockT) p.shock = 0; if (p.runeT > 0 && !--p.runeT) p.runes = 0; if (p.burn > 0 && g.phase === 'fight') { p.burn--; if (p.burn % 14 === 0) { p.life = Math.max(1, p.life - 4); g.ev('burn', { i: p.i, x: p.x, y: p.y + 60 }); } } if (p.mark && --p.mark.t <= 0) p.mark = null; var fu = p.f.fuel; if (fu && fu.regen && p.fuel < fu.n && g.phase === 'fight') { if (++p.fuelT >= (g.training ? 40 : fu.regen)) { p.fuelT = 0; p.fuel = Math.min(fu.n, p.fuel + 1); } } if (!p.stun && p.red > p.life) p.red = Math.max(p.life, p.red - 7); }); if (hx && --hx.t <= 0) { this.halt = null; this.ev('halt', { on: 0, i: 1 - hx.i }); }
   };
   G.clock = function () {
     var g = this; if (!this.training) this.time--; else this.p.forEach(function (p) { if (p.st === 'free' && !g.foe(p).combo) p.meter = 200; }); /* practice pays like a real match, then fills back up when the combo ends */ if (this.training) this.p.forEach(function (p) { if (p.st === 'free' && !g.foe(p).combo && p.t > 40) { p.life = p.f.life; p.red = p.life; if (!p.f.moves.x) p.reboot = p.f.reboot || 0; } });
@@ -102,7 +103,7 @@ var Duel = (function (Roster) {
     else if (p.st === 'stun' || p.st === 'bstun') { p.vx = 0; if (--p.stun <= 0) { p.stun = 0; if (p.st === 'bstun') p.noThrow = 5; else p.noThrow = 5; this.setFree(p); } }
     else if (p.st === 'jug') { }
     else if (p.st === 'down') { p.vx *= 0.8; if (p.reboot && n.S && p.t > 6 && p.life > 0 && fight) { p.reboot--; p.st = 'rise'; p.t = 6; p.arm = 1; p.armT = 90; p.life = Math.min(f.life, p.life + 90); p.red = Math.max(p.red, p.life); p.inv = 14; p.buf = null; this.ev('reboot', { i: p.i, x: p.x, y: 60 }); } else if (p.t > 30 && p.life > 0) { p.st = 'rise'; p.t = 0; } }
-    else if (p.st === 'rise') { p.vx = 0; if (p.t >= 18) { p.noThrow = 7; p.combo = 0; this.setFree(p); } }
+    else if (p.st === 'rise') { p.vx = 0; if (p.t >= 18) { p.noThrow = 7; p.combo = 0; p.wake = WAKE; this.setFree(p); } }
     else if (p.st === 'thr') this.thr(p); else if (p.st === 'held' || p.st === 'win') p.vx = 0;
     // fly, fall, land
     var flying = f.float && p.y > 16 && p.fly > 0 && y < 0 && p.vy <= 0.6 && (p.st === 'air' || p.st === 'atk' && p.m && !p.m.mv.drop); if (flying) { p.fly--; p.vy = 0; p.vx = x * 2.5; } p.flying = flying ? 1 : 0;
@@ -160,8 +161,8 @@ var Duel = (function (Roster) {
       this.stop = 14; this.gain(q, 14); this.ev('parry', { i: q.i, x: q.x + q.face * 26, y: hy, shot: shot ? 1 : 0 }); if (!shot) { p.st = p.y > 0 ? 'jug' : 'stun'; p.stun = 40; p.m = null; p.vx = 0; p.vy = 2; p.crouch = 0; p.jug = 3; p.combo = 0; p.cdmg = 0; p.lowHit = 0; if (qm.mv.portrip) this.port(q, p.x + q.face * 56); this.begin(q, qm.mv.rip); } else this.setFree(q); return 4;
     }
     if (this.blocks(q, lvl)) {
-      var bs = o.bs || Math.max(6, left + (o.ob === undefined ? -4 : o.ob)); if (o.bs === undefined && shot) bs = 12; q.st = 'bstun'; q.stun = bs; q.m = null; q.kbv = dir * (o.kb || 4) * 1.15; q.vx = 0; if (q.x < 40 || q.x > STAGE - 40) if (!shot) p.kbv = -dir * (o.kb || 4) * 1.1; if (o.spc || shot) { var chip = Math.max(1, Math.round(o.dmg * 0.13)); q.life = Math.max(1, q.life - chip); }
-      this.gain(p, 3); this.gain(q, 2); this.stop = Math.max(this.stop, Math.min(9, st - 1)); this.ev('block', { i: q.i, x: hx, y: hy, crush: o.crush }); return 2;
+      var bs = o.bs || Math.max(6, left + (o.ob === undefined ? -4 : o.ob)); if (o.bs === undefined && shot) bs = 12; var wk = q.wake > 0 ? 2.6 : 1; q.st = 'bstun'; q.stun = bs; q.m = null; q.kbv = dir * (o.kb || 4) * 1.15 * wk; q.vx = 0; if (wk > 1 ? Math.abs(q.x - p.x) < 190 && p.y <= 0 : !shot && (q.x < 40 || q.x > STAGE - 40)) p.kbv = -sign(q.x - p.x) * (o.kb || 4) * 1.1 * wk; /* blocking as you get up shoves them off, so a knockdown is not a free trap */ if (o.spc || shot) { var chip = Math.max(1, Math.round(o.dmg * 0.13)); q.life = Math.max(1, q.life - chip); }
+      this.gain(p, 3); this.gain(q, 2); this.stop = Math.max(this.stop, Math.min(9, st - 1)); this.ev('block', { i: q.i, x: hx, y: hy, crush: o.crush, wk: wk > 1 ? 1 : 0 }); return 2;
     }
     var am = q.m; if (!o.sup && !iced && (q.arm > 0 || am && am.armor > 0 && am.f >= am.mv.armor[0] && am.f <= am.mv.armor[1])) { if (q.arm > 0) q.arm--; else am.armor--; q.life = Math.max(1, q.life - Math.round(o.dmg * 0.6)); q.flash = 5; this.stop = 8; this.ev('armor', { i: q.i, x: hx, y: hy }); return 3; }
     if (p.f.fifth && ++p.fifth >= 5) { p.fifth = 0; o = copy(o, { dmg: o.dmg + 42, up: o.up || (o.sup ? null : [4.5, 8]), kb: 8 }); this.ev('bang', { i: p.i, x: hx, y: hy }); }
