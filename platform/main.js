@@ -107,7 +107,7 @@
     else if (d.t === 'again') again[o] = true; else if (d.t === 'lobby' && view === 'duoEnd') { duo.swap = Math.max(duo.swap, d.s | 0); toDuo(); }
     else if (d.t === 'bye') { net.close(); netFail('YOUR FRIEND LEFT'); }
   }
-  function netFight(n) { match = n; again = [false, false]; startDuo(); run.net = 1; roll = new Net.Roll(g, me, net.rtt > 130 ? 3 : 2); roll.n = n; nacc = skip = quiet = 0; netMenu = false; goT = -1; say({ name: 'ONLINE FIGHT', rule: 'YOU ARE ' + ['BLUE', 'ORANGE'][me] + '  ·  3 LIVES EACH' }); }
+  function netFight(n) { match = n; again = [false, false]; startDuo(); run.net = 1; roll = new Net.Roll(g, me, clamp(Math.round(net.rtt / 60), 2, 6)); roll.n = n; nacc = skip = quiet = 0; netMenu = false; goT = -1; say({ name: 'ONLINE FIGHT', rule: 'YOU ARE ' + ['BLUE', 'ORANGE'][me] + '  ·  3 LIVES EACH' }); }
   function netGo() { if (goT >= 0) return; var n = match + 1; net.send({ t: 'go', p: duo.pick, s: duo.swap, n: n }); match = n; goT = Math.min(0.15, net.rtt / 2000); } // the host waits out the trip so both start together
   function netPick(dt) { // your own fighter; the friend's arrives by message
     var x = has(['KeyD', 'ArrowRight']) - has(['KeyA', 'ArrowLeft']) || 8 * (has(['KeyS', 'ArrowDown']) - has(['KeyW', 'ArrowUp'])), hit = has(['KeyJ', 'KeyF', 'KeyZ', 'Enter', 'Space']), sp = has(['KeyK', 'KeyG', 'KeyX']), q = pad, pr = duo.prev[me]; if (q && usePad) { x = Math.abs(q.x) > 0.6 ? Math.sign(q.x) : Math.abs(q.y) > 0.6 ? 8 * Math.sign(q.y) : 0; hit = q.hit || q.jump; sp = q.sp; }

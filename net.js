@@ -5,7 +5,7 @@
    Everything sent is the whole current state, so a lost or late message never matters: the next one says it all again. */
 var Net = (function () {
   'use strict';
-  var VER = 'd2', BTN = ['L', 'M', 'H', 'S', 'T', 'U'], REST = 5, AHEAD = 14, SPAN = 18;
+  var VER = 'd3', BTN = ['L', 'M', 'H', 'S', 'T', 'U'], REST = 5, AHEAD = 14, SPAN = 18;
   function pack(k) { var b = (k.x > 0 ? 2 : k.x < 0 ? 0 : 1) | (k.y > 0 ? 2 : k.y < 0 ? 0 : 1) << 2; BTN.forEach(function (n, i) { if (k[n]) b |= 16 << i; }); return b; }
   function unpack(v) { var k = { x: Math.min(2, v & 3) - 1, y: Math.min(2, v >> 2 & 3) - 1 }; BTN.forEach(function (n, i) { k[n] = v >> i + 4 & 1; }); return k; }
   function write(l) { return l.map(function (v) { return (v + 1296).toString(36).slice(-2); }).join(''); }
@@ -44,12 +44,12 @@ var Net = (function () {
   };
 
   // ---------- rooms: public message boards pass one sealed note each way, then the two devices talk directly ----------
-  var ABC = 'BCDFGHJKLMNPQRSTVWXZ', SIZE = 5, ICE = [{ urls: 'stun:stun.l.google.com:19302' }], BOARDS = ['wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'], TE = new TextEncoder(), TD = new TextDecoder();
+  var ABC = 'BCDFGHJKLMNPQRSTVWXZ', SIZE = 5, ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], BOARDS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'], TE = new TextEncoder(), TD = new TextDecoder();
   function word(n) { var s = '', a = new Uint8Array(n), i; crypto.getRandomValues(a); for (i = 0; i < n; i++) s += ABC[a[i] % ABC.length]; return s; }
   function text(s) { var b = TE.encode(s); return [b.length >> 8, b.length & 255].concat(Array.from(b)); }
   function wrap(type, body) { var n = body.length, h = [type]; do { var d = n % 128; n = Math.floor(n / 128); h.push(n ? d | 128 : d); } while (n); var o = new Uint8Array(h.length + body.length); o.set(h); o.set(body, h.length); return o; }
   // the room code makes both the address and the key, so a board only ever sees noise on a random line
-  function lock(code) { return crypto.subtle.importKey('raw', TE.encode(code), 'PBKDF2', false, ['deriveBits']).then(function (k) { return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: TE.encode('home before dark duel ' + VER), iterations: 150000 }, k, 512); }).then(function (b) { var u = new Uint8Array(b); return crypto.subtle.importKey('raw', u.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']).then(function (key) { return { key: key, line: 'hbdduel/' + Array.from(u.slice(32, 48)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('') }; }); }); }
+  function lock(code) { return crypto.subtle.importKey('raw', TE.encode(code), 'PBKDF2', false, ['deriveBits']).then(function (k) { return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: TE.encode('home before dark duel room 3'), iterations: 150000 }, k, 512); }).then(function (b) { var u = new Uint8Array(b); return crypto.subtle.importKey('raw', u.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']).then(function (key) { return { key: key, line: 'hbdduel/' + Array.from(u.slice(32, 48)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('') }; }); }); }
   function Board(url, line, up, note, down) { // the few words of MQTT a room needs
     var self = this, buf = new Uint8Array(0), ws = this.ws = new WebSocket(url, 'mqtt'); this.ok = false; this.line = line; ws.binaryType = 'arraybuffer';
     ws.onopen = function () { ws.send(wrap(0x10, text('MQTT').concat([4, 2, 0, 30], text('hbd' + word(14).toLowerCase())))); };
@@ -61,47 +61,67 @@ var Net = (function () {
   Board.prototype.put = function (b) { if (this.ok && this.ws.readyState === 1) { var h = text(this.line), o = new Uint8Array(h.length + b.length); o.set(h); o.set(b, h.length); this.ws.send(wrap(0x30, o)); } };
   Board.prototype.shut = function () { this.ws.onclose = null; this.ok = false; clearInterval(this.beat); try { this.ws.close(); } catch (e) { } };
 
-  function Room(on) { this.on = on; this.host = false; this.code = ''; this.id = word(10); this.open = false; this.dead = false; this.lag = 0; this.loss = 0; this.rtt = 0; this.seen = 0; this.boards = []; this.drops = 0; this.ready = false; }
+  function Room(on) { this.on = on; this.host = false; this.code = ''; this.id = word(10); this.open = false; this.dead = false; this.lag = 0; this.loss = 0; this.rtt = 0; this.seen = 0; this.boards = []; this.drops = []; this.ready = false; this.relay = false; this.via = {}; this.sent = {}; this.box = []; this.boxN = 0; this.heardN = 0; }
   Room.prototype.fail = function (s) { if (this.dead) return; this.close(); this.on.fail(s); };
-  Room.prototype.leaveBoards = function () { clearInterval(this.knock); clearTimeout(this.late); this.boards.forEach(function (b) { if (b) b.shut(); }); this.boards = []; };
+  Room.prototype.leaveBoards = function () { clearInterval(this.knock); clearInterval(this.pump); clearTimeout(this.late); clearTimeout(this.plan); clearTimeout(this.giveUp); this.boards.forEach(function (b) { if (b) b.shut(); }); this.boards = []; };
   Room.prototype.close = function () { this.dead = true; this.open = false; this.leaveBoards(); var pc = this.pc; if (pc) { pc.onconnectionstatechange = null; setTimeout(function () { try { pc.close(); } catch (e) { } }, 250); } };
   Room.prototype.make = function () { this.host = true; this.code = word(SIZE); this.begin(); };
   Room.prototype.join = function (code) { this.code = code; this.begin(); };
   Room.prototype.begin = function () {
-    var self = this; if (typeof WebSocket === 'undefined' || typeof RTCPeerConnection === 'undefined' || typeof crypto === 'undefined' || !crypto.subtle) { setTimeout(function () { self.fail('THIS BROWSER CANNOT PLAY ONLINE'); }, 0); return; }
+    var self = this; if (typeof WebSocket === 'undefined' || typeof crypto === 'undefined' || !crypto.subtle) { setTimeout(function () { self.fail('THIS BROWSER CANNOT PLAY ONLINE'); }, 0); return; }
     this.late = setTimeout(function () { if (!self.ready) self.fail('THE ROOM SERVICE IS NOT ANSWERING'); }, 15000); lock(this.code).then(function (k) { if (self.dead) return; self.k = k; BOARDS.forEach(function (u, i) { self.dial(i); }); }).catch(function () { self.fail('ONLINE PLAY IS BLOCKED ON THIS PAGE'); });
   };
   Room.prototype.dial = function (i) {
-    var self = this; if (this.dead || this.open || !this.k) return; var old = this.boards[i]; if (old) old.shut();
-    try { this.boards[i] = new Board(BOARDS[i], this.k.line, function () { var first = !self.ready; self.ready = true; if (self.host) { if (first) self.on.code(self.code); } else self.call(); }, function (b) { self.unseal(b); }, function () { if (self.dead || self.open || ++self.drops > 40) return; setTimeout(function () { self.dial(i); }, 2500); }); } catch (e) { if (i === 0) this.fail('ONLINE PLAY IS BLOCKED ON THIS PAGE'); }
+    var self = this; if (this.dead || this.open && !this.relay || !this.k) return; var old = this.boards[i]; if (old) old.shut();
+    try { this.boards[i] = new Board(BOARDS[i], this.k.line, function () { var first = !self.ready; self.ready = true; if (self.host) { if (first) self.on.code(self.code); } else self.call(); }, function (b) { self.unseal(b, i); }, function () { if (self.dead || self.open && !self.relay ) return; var tries = self.drops[i] = (self.drops[i] || 0) + 1; setTimeout(function () { self.dial(i); }, Math.min(20000, 2000 + tries * 500)); }); } catch (e) { if (i === 0) this.fail('ONLINE PLAY IS BLOCKED ON THIS PAGE'); }
   };
-  Room.prototype.wake = function () { var self = this; if (this.dead || this.open) return; this.boards.forEach(function (b, i) { if (b && b.ws.readyState > 1) self.dial(i); }); }; // back from sending the code in another app
-  Room.prototype.post = function (o) { var self = this, iv = crypto.getRandomValues(new Uint8Array(12)); o.from = this.id; crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, this.k.key, TE.encode(JSON.stringify(o))).then(function (c) { var b = new Uint8Array(12 + c.byteLength); b.set(iv); b.set(new Uint8Array(c), 12); self.boards.forEach(function (q) { if (q) q.put(b); }); }); };
-  Room.prototype.unseal = function (b) { var self = this; if (b.length < 30 || b.length > 20000) return; crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, this.k.key, b.slice(12)).then(function (p) { var d = JSON.parse(TD.decode(p)); if (d && d.from !== self.id && typeof d.from === 'string' && typeof d.sdp === 'string' && !self.dead && !self.open) self.hear(d); }).catch(function () { }); };
+  Room.prototype.wake = function () { var self = this; if (this.dead || this.open && !this.relay) return; this.boards.forEach(function (b, i) { if (b && b.ws.readyState > 1) self.dial(i); }); }; // back from sending the code in another app
+  Room.prototype.post = function (o, one) { var self = this, iv = crypto.getRandomValues(new Uint8Array(12)); o.from = this.id; crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, this.k.key, TE.encode(JSON.stringify(o))).then(function (c) { var b = new Uint8Array(12 + c.byteLength); b.set(iv); b.set(new Uint8Array(c), 12); self.boards.forEach(function (q, i) { if (q && (one === undefined || one === i)) q.put(b); }); }); };
+  Room.prototype.unseal = function (b, i) { var self = this; if (b.length < 30 || b.length > 20000) return; crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, this.k.key, b.slice(12)).then(function (p) { var d = JSON.parse(TD.decode(p)); if (d && d.from !== self.id && typeof d.from === 'string' && !self.dead) { if (d.t === 'ask' || d.t === 'yes') { if (!self.open && typeof d.sdp === 'string') self.hear(d); } else self.relayed(d, i); } }).catch(function () { }); };
   Room.prototype.hear = function (d) {
     var self = this;
     if (d.t === 'ask' && this.host) {
       if (this.src === d.from) { if (this.answer) this.post({ t: 'yes', to: d.from, sdp: this.answer }); return; } if (this.src && this.pc && this.pc.connectionState === 'connected') return;
-      if (this.pc) { this.pc.onconnectionstatechange = null; this.pc.close(); } this.src = d.from; this.answer = null; this.peer(); var pc = this.pc; this.on.found();
-      pc.setRemoteDescription({ type: 'offer', sdp: d.sdp }).then(function () { return pc.createAnswer(); }).then(function (a) { return pc.setLocalDescription(a); }).then(function () { return gathered(pc); }).then(function () { if (pc !== self.pc || self.dead) return; self.answer = pc.localDescription.sdp; self.post({ t: 'yes', to: d.from, sdp: self.answer }); }).catch(function () { });
-    } else if (d.t === 'yes' && !this.host && d.to === this.id && this.pc && !this.got) { this.got = 1; this.on.found(); this.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }).catch(function () { self.fail('COULD NOT CONNECT'); }); }
+      if (this.pc) { this.pc.onconnectionstatechange = null; this.pc.close(); } this.src = d.from; this.answer = null; this.on.found(); clearTimeout(this.giveUp); this.giveUp = setTimeout(function () { if (!self.open && !self.dead) { self.src = null; self.on.code(self.code); } }, 30000); if (d.sdp === 'none' || !this.peer()) { this.answer = 'none'; this.post({ t: 'yes', to: d.from, sdp: 'none' }); return; } var pc = this.pc;
+      pc.setRemoteDescription({ type: 'offer', sdp: d.sdp }).then(function () { return pc.createAnswer(); }).then(function (a) { return pc.setLocalDescription(a); }).then(function () { return gathered(pc); }).then(function () { if (pc !== self.pc || self.dead) return; self.answer = pc.localDescription.sdp; self.post({ t: 'yes', to: d.from, sdp: self.answer }); }).catch(function () { self.answer = 'none'; self.post({ t: 'yes', to: d.from, sdp: 'none' }); });
+    } else if (d.t === 'yes' && !this.host && d.to === this.id && !this.got) { this.got = 1; this.src = d.from; this.on.found(); if (d.sdp === 'none' || !this.pc) { this.detour(); return; } this.plan = setTimeout(function () { self.detour(); }, 6000); this.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }).catch(function () { self.detour(); }); }
   };
   Room.prototype.call = function () { // knock until the room answers: the other phone may be in its messages, sending the code
-    var self = this, n = 0; if (this.pc) return; this.peer(); var pc = this.pc;
-    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).then(function () { return gathered(pc); }).then(function () {
-      var go = function () { if (self.dead || self.open) return clearInterval(self.knock); if (++n > (self.got ? 38 : 28)) { self.fail(self.got ? 'YOUR NETWORKS WOULD NOT CONNECT. TRY WI-FI' : 'NO ROOM ANSWERED THAT CODE'); return; } if (!self.got) self.post({ t: 'ask', sdp: pc.localDescription.sdp }); };
+    var self = this, n = 0; if (this.called) return; this.called = 1; var knock = function (sdp) {
+      var go = function () { if (self.dead || self.open || self.got) return clearInterval(self.knock); if (++n > 28) { self.fail('NO ROOM ANSWERED THAT CODE'); return; } self.post({ t: 'ask', sdp: sdp }); };
       go(); self.knock = setInterval(go, 1500);
-    }).catch(function () { self.fail('COULD NOT CONNECT'); });
+    };
+    if (!this.peer()) { knock('none'); return; } var pc = this.pc;
+    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).then(function () { return gathered(pc); }).then(function () { knock(pc.localDescription.sdp); }).catch(function () { knock('none'); });
   };
+  // ---------- the detour: when two networks refuse a direct line, the sealed messages go through a board instead. Slower, but it gets there ----------
+  Room.prototype.detour = function () { // the one who knocked asks for it until the host agrees
+    var self = this, n = 0; if (this.dead || this.open || this.asking) return; this.asking = 1; clearTimeout(this.plan); var go = function () { if (self.dead || self.open) return clearInterval(self.knock); if (++n > 30) { self.fail('COULD NOT REACH YOUR BUDDY'); return; } self.post({ t: 'rel', to: self.src }); }; clearInterval(this.knock); go(); this.knock = setInterval(go, 700);
+  };
+  Room.prototype.takeDetour = function () {
+    var self = this; if (this.open) return; this.relay = true; this.open = true; this.seen = Date.now(); clearInterval(this.knock); clearTimeout(this.plan); clearTimeout(this.giveUp); clearTimeout(this.late); var pc = this.pc; if (pc) { this.pc = null; pc.onconnectionstatechange = null; try { pc.close(); } catch (e) { } }
+    this.pump = setInterval(function () { self.flush(); }, 250); this.on.up();
+  };
+  Room.prototype.flush = function () { if (this.box.length || this.owe) { this.owe = 0; this.post({ t: 'm', to: this.src, a: this.heardN, q: this.box.slice(0, 12) }); } };
+  Room.prototype.relayed = function (d, i) {
+    if (d.to !== this.id) return; if (this.src !== d.from) return;
+    if (d.t === 'rel' && this.host) { if (this.open && !this.relay) return; this.post({ t: 'rok', to: d.from }); this.takeDetour(); return; }
+    if (d.t === 'rok' && !this.host && !this.open) { this.takeDetour(); return; } if (!this.relay) return; this.via[i] = (this.via[i] || 0) + 1;
+    if (d.t === 'f' && d.o && typeof d.o === 'object') { this.take(d.o); return; }
+    if (d.t === 'm') { this.box = this.box.filter(function (q) { return q[0] > d.a; }); if (Array.isArray(d.q)) d.q.forEach(function (q) { if (!Array.isArray(q)) return; this.owe = 1; if (q[0] === this.heardN + 1 && q[1] && typeof q[1] === 'object') { this.heardN++; this.take(q[1]); } }, this); }
+  };
+  Room.prototype.take = function (d) { if (this.dead) return; this.seen = Date.now(); if (d.t === 'ping') { this.send({ t: 'pong', c: d.c }, 1); return; } if (d.t === 'pong') { var r = Date.now() - d.c; if (r >= 0 && r < 5000) this.rtt = this.rtt ? this.rtt * 0.8 + r * 0.2 : r; return; } if (d.t === 'bye') { this.fail('YOUR BUDDY LEFT'); return; } this.on.msg(d); };
+  Room.prototype.relaySend = function (o, quick) { if (!quick) { this.box.push([++this.boxN, o]); this.flush(); return; } var t = Date.now(); if (t - (this.sent[o.t] || 0) < 38) return; this.sent[o.t] = t; var all = o.t === 'ping' || o.t === 'pong' || t - (this.sent.all || 0) > 170; if (all && o.t !== 'ping' && o.t !== 'pong') this.sent.all = t;
+    this.post({ t: 'f', to: this.src, o: o }, all ? undefined : 0); }; // the first board carries everything; the others, which choke on more than ten a second, carry a slower copy in case it stalls
   function gathered(pc) { return new Promise(function (ok) { if (pc.iceGatheringState === 'complete') return ok(); var t = setTimeout(ok, 2500); pc.addEventListener('icegatheringstatechange', function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); }); }
   Room.prototype.peer = function () {
-    var self = this, pc = this.pc = new RTCPeerConnection({ iceServers: ICE }), sure = this.sure = pc.createDataChannel('sure', { negotiated: true, id: 0 }), fast = this.fast = pc.createDataChannel('fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
+    var self = this, pc; if (Room.noDirect === 2 || typeof RTCPeerConnection === 'undefined') return false; try { pc = this.pc = new RTCPeerConnection({ iceServers: ICE, iceTransportPolicy: Room.noDirect ? 'relay' : 'all' }); } catch (e) { return false; } var sure = this.sure = pc.createDataChannel('sure', { negotiated: true, id: 0 }), fast = this.fast = pc.createDataChannel('fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
     var up = function () { if (pc !== self.pc || self.dead || self.open || sure.readyState !== 'open' || fast.readyState !== 'open') return; self.open = true; self.seen = Date.now(); self.leaveBoards(); self.on.up(); };
     var got = function (m) { if (pc !== self.pc || self.dead || typeof m.data !== 'string' || m.data.length > 6000) return; var d; try { d = JSON.parse(m.data); } catch (e) { return; } if (!d || typeof d !== 'object') return; self.seen = Date.now(); if (d.t === 'ping') { self.send({ t: 'pong', c: d.c }, 1); return; } if (d.t === 'pong') { var r = Date.now() - d.c; if (r >= 0 && r < 5000) self.rtt = self.rtt ? self.rtt * 0.8 + r * 0.2 : r; return; } self.on.msg(d); };
     sure.onopen = fast.onopen = up; sure.onmessage = fast.onmessage = got; sure.onclose = function () { if (pc === self.pc && self.open) self.fail('YOUR BUDDY LEFT'); };
-    pc.onconnectionstatechange = function () { if (pc !== self.pc) return; if (pc.connectionState === 'failed') { if (self.open) self.fail('THE CONNECTION WAS LOST'); else if (!self.host) self.fail('YOUR NETWORKS WOULD NOT CONNECT. TRY WI-FI'); else { self.src = null; self.answer = null; pc.close(); self.on.code(self.code); } } };
+    pc.onconnectionstatechange = function () { if (pc !== self.pc) return; if (pc.connectionState === 'failed') { if (self.open) self.fail('THE CONNECTION WAS LOST'); else if (!self.host) self.detour(); } }; return true;
   };
-  Room.prototype.send = function (o, quick) { var ch = quick ? this.fast : this.sure, s = JSON.stringify(o), put = function () { try { if (ch.readyState === 'open' && (!quick || ch.bufferedAmount < 60000)) ch.send(s); } catch (e) { } }; if (quick && this.loss && Math.random() < this.loss) return; if (this.lag) setTimeout(put, this.lag * (quick ? 0.8 + Math.random() * 0.4 : 1)); else put(); };
+  Room.prototype.send = function (o, quick) { if (this.relay) { if (quick && this.loss && Math.random() < this.loss) return; this.relaySend(o, quick); return; } var ch = quick ? this.fast : this.sure, s = JSON.stringify(o), put = function () { try { if (ch.readyState === 'open' && (!quick || ch.bufferedAmount < 60000)) ch.send(s); } catch (e) { } }; if (quick && this.loss && Math.random() < this.loss) return; if (this.lag) setTimeout(put, this.lag * (quick ? 0.8 + Math.random() * 0.4 : 1)); else put(); };
 
 
   // ---------- the two ways to meet. Both offer: send(state), poll() -> the buddy's newest state, close(), and call on.up / on.fail / on.wait ----------
@@ -133,6 +153,6 @@ var Net = (function () {
   PageLink.prototype.fail = function (s) { if (this.dead) return; this.close(); this.on.fail(s); };
   PageLink.prototype.close = function () { if (this.dead) return; this.dead = true; if (this.off) this.off(); if (this.r) this.r.presence({ duel: null }).catch(function () { }); };
 
-  return { VER: VER, SIZE: SIZE, ABC: ABC, AHEAD: AHEAD, REST: REST, HERE: !!HERE, pack: pack, unpack: unpack, write: write, read: read, Roll: Roll, CodeLink: CodeLink, PageLink: PageLink };
+  return { RoomKind: Room, VER: VER, SIZE: SIZE, ABC: ABC, AHEAD: AHEAD, REST: REST, HERE: !!HERE, pack: pack, unpack: unpack, write: write, read: read, Roll: Roll, CodeLink: CodeLink, PageLink: PageLink };
 })();
 if (typeof module !== 'undefined') module.exports = Net;
