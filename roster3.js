@@ -212,6 +212,6 @@
     ai: { shy: 0.6, range: [112, 260], far: [['5S', 6], ['3S', 3], ['6S', 1], ['walk', 2], ['wait', 1], ['1S', 1]], mid: [['5S', 5], ['2S', 4], ['6S', 3], ['3S', 2], ['bdash', 2], ['2M', 3], ['hop', 2]], near: [['5L', 6], ['2L', 6], ['T', 3], ['6M', 3], ['4M', 3], ['2S', 1], ['bdash', 3]], anti: ['2H', '8S', '2H'], sp: ['5S', '2S', '5S'], sup: '5U', big: '2U', supR: 400, lunge: ['6S', 200], swat: '4S', oki: ['3S', '5S'], air: ['jS', 0.07, 60, 240] }
   });
 
-  Roster.finish(q.order);
+  Roster.finish(q.order); Roster.resize();
 })(typeof Roster !== 'undefined' ? Roster : require('./roster2.js') && require('./roster.js'));
 if (typeof module !== 'undefined') module.exports = typeof Roster !== 'undefined' ? Roster : require('./roster.js');

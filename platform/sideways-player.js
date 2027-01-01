@@ -4,56 +4,64 @@ const base=new URL('.',document.currentScript.src);
 const host=document.createElement('sideways-player');
 document.body.append(host);
 const ui=host.attachShadow({mode:'open'});
-ui.innerHTML=`<style>:host{position:fixed;z-index:2147483646;top:max(5px,env(safe-area-inset-top));right:8px;color:#fff2cb;font:14px system-ui}button,select,section{background:#30254a;color:inherit;border:1px solid #806e92;border-radius:8px;padding:8px}select{display:block;width:100%;margin:8px 0;font:inherit}section{max-height:65vh;overflow:auto;padding:14px;width:min(290px,78vw);margin-bottom:6px;box-shadow:0 6px 32px #0008}button{cursor:pointer}button:hover{color:#ffd366}input{width:96px;accent-color:#ffd366;vertical-align:middle}summary{cursor:pointer}#toggle{float:right;margin-right:clamp(70px,13vw,240px);background:#ffd037;color:#251936;font-weight:bold}output{display:block}</style>
-<section hidden><b>SIDEWAYS / 56 TRACKS</b><select aria-label="Album"></select><select aria-label="Track"></select>
-<button aria-label="Previous">◀</button> <button>Play</button> <button aria-label="Next">▶</button> <input aria-label="Music volume" type="range" min="0" max="100" value="35"><output aria-live="polite"></output></section><button id="toggle" aria-expanded="false">♫ Music</button>`;
-const [album,track]=ui.querySelectorAll('select'),[prev,play,next,toggle]=ui.querySelectorAll('button'),panel=ui.querySelector('section'),volume=ui.querySelector('input'),out=ui.querySelector('output');
-const clock=document.createElement("small");clock.style.display="block";clock.style.marginTop="6px";panel.append(clock);
+ui.innerHTML=`<style>:host{position:fixed;z-index:2147483646;top:max(5px,env(safe-area-inset-top));right:8px;color:#fff2cb;font:14px system-ui}button,select,section{background:#30254a;color:inherit;border:1px solid #806e92;border-radius:8px;padding:8px}select{display:block;width:100%;margin:8px 0;font:inherit}section{max-height:min(72vh,560px);overflow:auto;padding:14px;width:min(330px,82vw);margin:6px 0 0 auto;box-shadow:0 6px 32px #0008;box-sizing:border-box}button{cursor:pointer;font:inherit}button:hover{color:#ffd366}input[type=range]{width:100%;accent-color:#ffd366}#bar{display:flex;justify-content:flex-end;gap:4px;margin-right:var(--sw-right,clamp(70px,13vw,240px))}#bar button{background:#ffd037;color:#251936;font-weight:bold;padding:7px 9px}#bar button:hover{background:#ffe07a;color:#251936}#toggle{display:block;width:min(190px,38vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:1000px){#toggle{width:min(120px,32vw)}}.skip{display:flex;gap:6px}.skip button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.skip #play{flex:0 0 62px;font-size:14px}.vol{display:block;margin-top:10px}summary{cursor:pointer;font-weight:bold;padding:6px 0;color:#ffd366}details{margin-top:8px}details details{margin:0 0 0 4px}details details summary{color:inherit;display:flex;gap:6px;align-items:center;padding:5px 0}details details summary:before{content:'\\25b8'}details details[open] summary:before{content:'\\25be'}label.t{display:flex;gap:8px;align-items:center;padding:4px 0 4px 20px;cursor:pointer}input[type=checkbox]{width:16px;height:16px;accent-color:#ffd366;flex:none;margin:0}.all{display:flex;gap:6px;margin:4px 0}.all button{flex:1;padding:6px}output{display:block;color:#ffd366;margin-top:6px}small{display:block;margin-top:6px}</style>
+<div id="bar"><button id="back" aria-label="Previous song">\u23ee\ufe0e</button><button id="toggle" aria-expanded="false"></button><button id="skip" aria-label="Next song">\u23ed\ufe0e</button></div>
+<section hidden><b>SIDEWAYS / 56 TRACKS</b><select id="album" aria-label="Album"></select><select id="track" aria-label="Track"></select>
+<div class="skip"><button id="prev"></button><button id="play">Play</button><button id="next"></button></div><small></small>
+<label class="vol">Volume<input aria-label="Music volume" type="range" min="0" max="100" value="35"></label><output aria-live="polite"></output>
+<details id="adv"><summary>Advanced settings</summary>Only checked songs come up when you skip or a song ends.<div class="all"><button id="on">Check all</button><button id="off">Uncheck all</button></div><div id="list"></div></details></section>`;
+const $=q=>ui.querySelector(q),album=$('#album'),track=$('#track'),play=$('#play'),toggle=$('#toggle'),panel=$('section'),volume=$('.vol input'),out=$('output'),clock=$('small');
 const audio=new Audio();
-function stamp(){let n=Math.floor(audio.currentTime||0);clock.textContent=(audio.muted?"Muted":audio.paused?"Paused":"Playing")+" · "+Math.floor(n/60)+":"+String(n%60).padStart(2,"0")+" / 2:00"}
-for(const e of ["timeupdate","volumechange","pause","playing","loadedmetadata"])audio.addEventListener(e,stamp);
-audio.preload='none';audio.volume=.35;
+function stamp(){const n=Math.floor(audio.currentTime||0);clock.textContent=(audio.muted?'Muted':audio.paused?'Paused':'Playing')+' \u00b7 '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+' / 2:00'}
+for(const e of ['timeupdate','volumechange','pause','playing','loadedmetadata'])audio.addEventListener(e,stamp);
+audio.preload='none';
 const albums={"artist": "Sideways", "albums": [{"id": "after-the-bell", "title": "After the Bell", "tracks": [{"id": "after-the-bell-01", "title": "Smoke Break", "file": "sw-after-the-bell-01.mp3", "seconds": 120}, {"id": "after-the-bell-02", "title": "Brass Knuckles", "file": "sw-after-the-bell-02.mp3", "seconds": 120}, {"id": "after-the-bell-03", "title": "Back Alley", "file": "sw-after-the-bell-03.mp3", "seconds": 120}, {"id": "after-the-bell-04", "title": "Sudden Death", "file": "sw-after-the-bell-04.mp3", "seconds": 120}, {"id": "after-the-bell-05", "title": "Tile and Steel", "file": "sw-after-the-bell-05.mp3", "seconds": 120}, {"id": "after-the-bell-06", "title": "Last Express", "file": "sw-after-the-bell-06.mp3", "seconds": 120}, {"id": "after-the-bell-07", "title": "Insert Coin", "file": "sw-after-the-bell-07.mp3", "seconds": 120}, {"id": "after-the-bell-08", "title": "No Sanctuary", "file": "sw-after-the-bell-08.mp3", "seconds": 120}, {"id": "after-the-bell-09", "title": "Dead Freight", "file": "sw-after-the-bell-09.mp3", "seconds": 120}, {"id": "after-the-bell-10", "title": "Parade Route", "file": "sw-after-the-bell-10.mp3", "seconds": 120}, {"id": "after-the-bell-11", "title": "First Snow", "file": "sw-after-the-bell-11.mp3", "seconds": 120}, {"id": "after-the-bell-12", "title": "Daybreak", "file": "sw-after-the-bell-12.mp3", "seconds": 120}]}, {"id": "classical-sessions", "title": "After the Bell - The Classical Sessions", "tracks": [{"id": "classical-sessions-01", "title": "Smoke Break - Chopin", "file": "sw-classical-sessions-01.mp3", "seconds": 120}, {"id": "classical-sessions-02", "title": "Brass Knuckles - Beethoven", "file": "sw-classical-sessions-02.mp3", "seconds": 120}, {"id": "classical-sessions-03", "title": "Back Alley - Satie", "file": "sw-classical-sessions-03.mp3", "seconds": 120}, {"id": "classical-sessions-04", "title": "Sudden Death - Vivaldi", "file": "sw-classical-sessions-04.mp3", "seconds": 120}, {"id": "classical-sessions-05", "title": "Tile and Steel - Debussy", "file": "sw-classical-sessions-05.mp3", "seconds": 120}, {"id": "classical-sessions-06", "title": "Last Express - Bach", "file": "sw-classical-sessions-06.mp3", "seconds": 120}, {"id": "classical-sessions-07", "title": "Insert Coin - Satie", "file": "sw-classical-sessions-07.mp3", "seconds": 120}, {"id": "classical-sessions-08", "title": "No Sanctuary - Mozart", "file": "sw-classical-sessions-08.mp3", "seconds": 120}, {"id": "classical-sessions-09", "title": "Dead Freight - Grieg", "file": "sw-classical-sessions-09.mp3", "seconds": 120}, {"id": "classical-sessions-10", "title": "Parade Route - Joplin", "file": "sw-classical-sessions-10.mp3", "seconds": 120}, {"id": "classical-sessions-11", "title": "First Snow - Debussy", "file": "sw-classical-sessions-11.mp3", "seconds": 120}, {"id": "classical-sessions-12", "title": "Daybreak - Tchaikovsky", "file": "sw-classical-sessions-12.mp3", "seconds": 120}]}, {"id": "after-hours", "title": "After the Bell - After Hours", "tracks": [{"id": "after-hours-01", "title": "Smoke Break", "file": "sw-after-hours-01.mp3", "seconds": 120}, {"id": "after-hours-02", "title": "Brass Knuckles", "file": "sw-after-hours-02.mp3", "seconds": 120}, {"id": "after-hours-03", "title": "Back Alley", "file": "sw-after-hours-03.mp3", "seconds": 120}, {"id": "after-hours-04", "title": "Sudden Death", "file": "sw-after-hours-04.mp3", "seconds": 120}, {"id": "after-hours-05", "title": "Tile and Steel", "file": "sw-after-hours-05.mp3", "seconds": 120}, {"id": "after-hours-06", "title": "Last Express", "file": "sw-after-hours-06.mp3", "seconds": 120}, {"id": "after-hours-07", "title": "Insert Coin", "file": "sw-after-hours-07.mp3", "seconds": 120}, {"id": "after-hours-08", "title": "No Sanctuary", "file": "sw-after-hours-08.mp3", "seconds": 120}, {"id": "after-hours-09", "title": "Dead Freight", "file": "sw-after-hours-09.mp3", "seconds": 120}, {"id": "after-hours-10", "title": "Parade Route", "file": "sw-after-hours-10.mp3", "seconds": 120}, {"id": "after-hours-11", "title": "First Snow", "file": "sw-after-hours-11.mp3", "seconds": 120}, {"id": "after-hours-12", "title": "Daybreak", "file": "sw-after-hours-12.mp3", "seconds": 120}]}, {"id": "door-half-open", "title": "Door Half Open", "tracks": [{"id": "door-half-open-01", "title": "Door Half Open", "file": "sw-door-half-open-01.mp3", "seconds": 120}, {"id": "door-half-open-02", "title": "Loose Change", "file": "sw-door-half-open-02.mp3", "seconds": 120}, {"id": "door-half-open-03", "title": "Cold Start", "file": "sw-door-half-open-03.mp3", "seconds": 120}, {"id": "door-half-open-04", "title": "Rain on the Hood", "file": "sw-door-half-open-04.mp3", "seconds": 120}, {"id": "door-half-open-05", "title": "Pocketknife", "file": "sw-door-half-open-05.mp3", "seconds": 120}, {"id": "door-half-open-06", "title": "Blue Extension Cord", "file": "sw-door-half-open-06.mp3", "seconds": 120}, {"id": "door-half-open-07", "title": "Knock Twice", "file": "sw-door-half-open-07.mp3", "seconds": 120}, {"id": "door-half-open-08", "title": "No Cover", "file": "sw-door-half-open-08.mp3", "seconds": 120}, {"id": "door-half-open-09", "title": "Under the Lift", "file": "sw-door-half-open-09.mp3", "seconds": 120}, {"id": "door-half-open-10", "title": "Porch Light", "file": "sw-door-half-open-10.mp3", "seconds": 120}, {"id": "door-half-open-11", "title": "Thirty Past Midnight", "file": "sw-door-half-open-11.mp3", "seconds": 120}, {"id": "door-half-open-12", "title": "Last One Out", "file": "sw-door-half-open-12.mp3", "seconds": 120}]}, {"id": "bach-below-street-level", "title": "Bach Below Street Level", "tracks": [{"id": "bach-below-street-level-01", "title": "Tunnel Reverb", "file": "sw-bach-below-street-level-01.mp3", "seconds": 120}, {"id": "bach-below-street-level-02", "title": "Dust on Glass", "file": "sw-bach-below-street-level-02.mp3", "seconds": 120}, {"id": "bach-below-street-level-03", "title": "Catenary", "file": "sw-bach-below-street-level-03.mp3", "seconds": 120}, {"id": "bach-below-street-level-04", "title": "The Night Porter", "file": "sw-bach-below-street-level-04.mp3", "seconds": 120}, {"id": "bach-below-street-level-05", "title": "Halogen", "file": "sw-bach-below-street-level-05.mp3", "seconds": 120}, {"id": "bach-below-street-level-06", "title": "Black Ice", "file": "sw-bach-below-street-level-06.mp3", "seconds": 120}, {"id": "bach-below-street-level-07", "title": "Sunday Freight", "file": "sw-bach-below-street-level-07.mp3", "seconds": 120}, {"id": "bach-below-street-level-08", "title": "First Train Home", "file": "sw-bach-below-street-level-08.mp3", "seconds": 120}]}]}.albums;
-albums.forEach(a=>album.add(new Option(a.title,a.id)));
-function select(start){audio.src=new URL(track.value,base).href;out.textContent='';if(start)begin()}
-function populate(start){track.replaceChildren();albums[album.selectedIndex].tracks.forEach(t=>track.add(new Option(t.title,t.file)));select(start)}
-function step(n){track.selectedIndex=(track.selectedIndex+n+track.length)%track.length;select(true)}
+const all=[];albums.forEach((a,i)=>a.tracks.forEach((t,j)=>all.push({title:t.title,file:t.file,a:i,t:j})));
+// what you like is remembered on this device, and shared by the duel and the platformer
+const KEY='hbd-music';let off=new Set();
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(Array.isArray(s.off))off=new Set(s.off.filter(f=>all.some(x=>x.file===f)));if(typeof s.vol==='number')volume.value=Math.max(0,Math.min(100,s.vol))}catch(e){}audio.volume=volume.value/100}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({off:[...off],vol:+volume.value}))}catch(e){}}
+let cur=0;
+function near(d){for(let i=1;i<=all.length;i++){const n=(cur+d*i+all.length*i)%all.length;if(!off.has(all[n].file))return n}return -1}
+function names(){const p=near(-1),n=near(1);toggle.textContent='\u266b '+all[cur].title;toggle.title=all[cur].title+' \u2013 '+albums[all[cur].a].title;
+  for(const [b,i,w] of [[$('#back'),p,'Previous: '],[$('#skip'),n,'Next: ']]){b.title=i<0?'No songs are checked':w+all[i].title;b.setAttribute('aria-label',b.title)}
+  $('#prev').textContent=p<0?'\u23ee\ufe0e':'\u23ee\ufe0e '+all[p].title;$('#prev').title=$('#back').title;$('#next').textContent=n<0?'\u23ed\ufe0e':all[n].title+' \u23ed\ufe0e';$('#next').title=$('#skip').title}
 function begin(){audio.play().catch(e=>{if(e.name!=='AbortError')out.textContent='Playback failed. Check the music files.'})}
+function choose(i,start){cur=i;const x=all[i];if(album.selectedIndex!==x.a||track.options.length!==albums[x.a].tracks.length||track.dataset.a!==String(x.a)){album.selectedIndex=x.a;track.dataset.a=x.a;track.replaceChildren(...albums[x.a].tracks.map(t=>new Option(t.title,t.file)))}track.selectedIndex=x.t;audio.src=new URL(x.file,base).href;out.textContent='';names();if(start)begin()}
+function step(d,start){const n=near(d);if(n<0){out.textContent='No songs are checked. Check some in Advanced settings.';audio.pause();return}choose(n,start)}
+albums.forEach(a=>album.add(new Option(a.title,a.id)));
+const tick=(el,fn)=>{el.addEventListener('change',()=>{fn(el.checked);save();marks();names()})};
+const boxes=[],heads=[];
+albums.forEach((a,i)=>{const d=document.createElement('details'),s=document.createElement('summary'),h=document.createElement('input'),n=document.createElement('span');h.type='checkbox';h.setAttribute('aria-label','Play '+a.title);n.textContent=a.title;s.append(h,n);d.append(s);heads.push(h);h.addEventListener('click',e=>e.stopPropagation());
+  const mine=all.filter(x=>x.a===i);tick(h,on=>mine.forEach(x=>on?off.delete(x.file):off.add(x.file)));
+  mine.forEach(x=>{const l=document.createElement('label'),b=document.createElement('input');l.className='t';b.type='checkbox';b.dataset.file=x.file;l.append(b,x.title);d.append(l);boxes.push(b);tick(b,on=>on?off.delete(x.file):off.add(x.file))});$('#list').append(d)});
+function marks(){boxes.forEach(b=>b.checked=!off.has(b.dataset.file));heads.forEach((h,i)=>{const m=all.filter(x=>x.a===i),k=m.filter(x=>!off.has(x.file)).length;h.checked=k>0;h.indeterminate=k>0&&k<m.length});if(off.size<all.length&&/No songs/.test(out.textContent))out.textContent=''}
+$('#on').onclick=()=>{off.clear();save();marks();names()};$('#off').onclick=()=>{off=new Set(all.map(x=>x.file));save();marks();names()};
+addEventListener('storage',e=>{if(e.key===KEY){load();marks();names()}});
+load();marks();cur=off.has(all[0].file)&&near(1)>=0?near(1):0;
 toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden))};
-prev.onclick=()=>step(-1);next.onclick=()=>step(1);audio.onended=()=>step(1);
-album.onchange=()=>populate(!audio.paused);track.onchange=()=>select(!audio.paused);
-play.onclick=()=>audio.paused?begin():audio.pause();
-audio.onplay=()=>play.textContent='Pause';audio.onpause=()=>play.textContent='Play';
-volume.oninput=()=>audio.volume=volume.value/100;
-for(const e of ['keydown','keyup','pointerdown','pointerup','click'])host.addEventListener(e,x=>x.stopPropagation());
-populate(false);
-let auto=true;
+let auto=true;const live=()=>{auto=false;return true};
+$('#prev').onclick=$('#back').onclick=()=>step(-1,live());$('#next').onclick=$('#skip').onclick=()=>step(1,live());audio.onended=()=>step(1,true);
+album.onchange=()=>{const m=all.findIndex(x=>x.a===album.selectedIndex&&!off.has(x.file)),f=all.findIndex(x=>x.a===album.selectedIndex);choose(m<0?f:m,!audio.paused);album.blur()};
+track.onchange=()=>{choose(all.findIndex(x=>x.file===track.value),!audio.paused);track.blur()};
+play.onclick=()=>{auto=false;audio.paused?begin():audio.pause()};
+audio.onplay=()=>{auto=false;play.textContent='Pause'};audio.onpause=()=>play.textContent='Play';
+audio.onerror=()=>{if(audio.getAttribute('src'))out.textContent='Track unavailable. Choose another track.'};
+volume.oninput=()=>{audio.volume=volume.value/100;save()};
+// a mouse press never takes the keyboard away from the game
+ui.addEventListener('mousedown',e=>{if(!e.target.closest('select,input[type=range]'))e.preventDefault()});volume.addEventListener('change',()=>volume.blur());
+for(const e of ['keydown','keyup','pointerdown','pointerup','mousedown','click'])host.addEventListener(e,x=>x.stopPropagation());
+choose(cur,false);stamp();
 const sound=window.Sound;
-if(sound && typeof sound.unlock==='function'){
-  const unlock=sound.unlock, mute=sound.mute;
+if(sound&&typeof sound.unlock==='function'){
+  const unlock=sound.unlock,mute=sound.mute,first=()=>{if(auto&&!audio.muted&&off.size<all.length){auto=false;begin()}};
   sound.music=()=>{};
   audio.muted=sound.isMuted();
-  sound.unlock=function(...args){
-    const result=unlock.apply(this,args);
-    if(auto && !audio.muted){auto=false;begin()}
-    return result
-  };
-  sound.mute=function(v){
-    const result=mute.call(this,v);
-    audio.muted=sound.isMuted();
-    if(auto && !audio.muted){auto=false;begin()}
-    return result
-  };
-  host.addEventListener('keydown',e=>{
-    if(e.code==='KeyM'&&!e.repeat)sound.mute(!sound.isMuted());
-  });
+  sound.unlock=function(...args){const result=unlock.apply(this,args);first();return result};
+  sound.mute=function(v){const result=mute.call(this,v);audio.muted=sound.isMuted();first();return result};
+  host.addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat)sound.mute(!sound.isMuted())});
 }
-const manual=play.onclick;
-play.onclick=()=>{auto=false;manual()};
-audio.onplay=()=>{auto=false;play.textContent='Pause'};
-audio.onerror=()=>{out.textContent='Track unavailable. Choose another track.'};
 const close=()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.blur()};
 document.addEventListener('pointerdown',e=>{if(e.target!==host)close()});
 host.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-toggle.addEventListener('click',()=>{if(panel.hidden)toggle.blur()});
 })();
