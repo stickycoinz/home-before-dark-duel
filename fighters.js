@@ -438,7 +438,7 @@ var Cast = (function () {
     var a = C[0], b = C[1], ox = p.x - R, oy = p.y - U; a.save(); a.setTransform(k, 0, 0, k, -ox * k, -oy * k); this.paint(a, p, dt, { scale: o.scale, col: o.col, dark: o.dark, noShadow: 1 }); a.restore();
     var L = View.light, lx = 0.45, ly = -0.9, lc = o.key || '#ffe2b0', la = 0.5; if (L) { var dx = L.x - p.x, dy = L.y - (p.y - 50), d = Math.hypot(dx, dy) || 1, m = L.a * Math.max(0, 1 - d / 700); if (m > 0.05) { lx = lx * (1 - m) + dx / d * m; ly = ly * (1 - m) + dy / d * m; la = 0.5 + 0.45 * m; if (m > 0.3) lc = L.col; } }
     // only the body box is lit; long smears and capes outside it keep their flat colour
-    var z = k * sc, kb = BIG[this.id] ? 1.25 : 1, bx = Math.floor((R - 78 * sc * kb) * k), by = Math.floor((U - 138 * sc * kb) * k), bw = Math.ceil(156 * z * kb), bh = Math.ceil(156 * z * kb);
+    var z = k * sc, kb = (BIG[this.id] ? 1.25 : 1) * Math.max(1, typeof Roster !== 'undefined' && Roster.SIZE && Roster.SIZE[this.id] || 1), bx = Math.floor((R - 78 * sc * kb) * k), by = Math.floor((U - 138 * sc * kb) * k), bw = Math.ceil(156 * z * kb), bh = Math.ceil(156 * z * kb);
     var edge = function (sx, sy, col, al) { b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, bw + 1, bh + 1); b.drawImage(PAD[0], bx, by, bw, bh, 0, 0, bw, bh); b.globalCompositeOperation = 'destination-out'; b.drawImage(PAD[0], bx, by, bw, bh, -sx, -sy, bw, bh); b.globalCompositeOperation = 'source-in'; b.fillStyle = col; b.fillRect(0, 0, bw, bh); a.globalAlpha = al; a.drawImage(PAD[1], 0, 0, bw, bh, bx, by, bw, bh); };
     a.globalCompositeOperation = 'source-atop'; edge(-lx * 10 * z, -ly * 10 * z, '#150a2c', 0.5); edge(lx * 6 * z, ly * 6 * z, lc, la * 0.72);
     a.globalAlpha = 1; var g = a.createLinearGradient(0, by, 0, U * k); g.addColorStop(0, '#fff0c81c'); g.addColorStop(0.5, '#00000000'); g.addColorStop(1, BIG[this.id] ? '#12082a30' : '#12082a70'); a.fillStyle = g; a.fillRect(bx, by, bw, bh); a.globalCompositeOperation = 'source-over';
@@ -447,7 +447,7 @@ var Cast = (function () {
   View.prototype.paint = function (ctx, p, dt, o) {
     this.sc = p.sc; this.wound = p.wind; this.gunout = p.id === 'unit' && p.grip && p.grip.sup && p.grip.t > 1.24;
     c = ctx; A.use(ctx);
-    bg = BIG[this.id] || NONE; var v = this, id = v.id, L = LOOK[v.alt || id], q = v.p, S = (o.scale || 1) * 0.95 * bg.all * ({ seamus: 1.06, viktor: 1.18, engineer: 0.98, gourd: 1.26, storm: 1.14, pop: 1, twins: 0.94, cole: 1.05, unit: 1.16, tock: 1.06, morrow: 1.0, kora: 1.08, scope: 0.97, wick: 1.0 }[id] || 1), f = p.face, m = p.move, hot = m && m.key === 'super' || p.meter >= 100, now = v.t, i;
+    bg = BIG[this.id] || NONE; var v = this, id = v.id, L = LOOK[v.alt || id], q = v.p, sz = (typeof Roster !== 'undefined' && Roster.SIZE && Roster.SIZE[id]) || 1, S = (o.scale || 1) * sz * 0.95 * bg.all * ({ seamus: 1.06, viktor: 1.18, engineer: 0.98, gourd: 1.26, storm: 1.14, pop: 1, twins: 0.94, cole: 1.05, unit: 1.16, tock: 1.06, morrow: 1.0, kora: 1.08, scope: 0.97, wick: 1.0 }[id] || 1), f = p.face, m = p.move, hot = m && m.key === 'super' || p.meter >= 100, now = v.t, i;
     var fl = p.flash > 0.04, col = function (k) { return fl ? '#fff6dd' : rimK ? rimK : o.dark ? dusk(k) : mute(k); }; plain = fl || !!rimK; zone = 0.86;
     var yaw = Math.cos(v.yaw), sg = yaw < -0.3 ? -1 : 1, xs = yaw * sg, lean = Math.abs(q[0]) > 1.9 ? q[0] : q[0] * xs, flip = f * sg, rot = v.rot + v.spin + q[3], cy = -46;
     // skeleton in local space; the head trails the chest a little
@@ -456,6 +456,7 @@ var Cast = (function () {
     var hx = q[1] * xs, hy = -44 + q[2], sx = hx + Math.sin(lean) * 30, sy = hy - Math.cos(lean) * 30, hdx = sx + Math.sin(lean + nod) * 19, hdy = sy - Math.cos(lean + nod) * 19;
     var F = [sx + q[5], sy + 3 + q[6]], Bk = [sx + q[7], sy + 3 + q[8]], ff = [q[9], q[10] - 4], rf = [q[11], q[12] - 4];
     var toW = function (x, y) { var X = x * (1 + v.sq * 0.6), Y = (y - cy) * (1 - v.sq) , r = rot * 1; Y += cy * (1 - v.sq); var ox = X, oy = Y - cy, cs = Math.cos(r), sn = Math.sin(r), nx = ox * cs - oy * sn, ny = ox * sn + oy * cs + cy; return [p.x + nx * flip * S, p.y + ny * S]; };
+    v.rz = mix(v.rz || 0, m ? 1 : 0, 1 - Math.exp(-dt * 26)); if (sz !== 1 && v.rz > 0.01) [F, Bk, ff, rf].forEach(function (e) { if (e[0] > 14) e[0] = mix(e[0], e[0] / sz, v.rz); }); // a blow lands where it always did, whatever their size
     v.gl = { F: toW(F[0], F[1]), B: toW(Bk[0], Bk[1]), H: toW(hdx + 6, hdy), G: toW(hdx + 7 + Math.sin(q[0] + q[4]) * 13, hdy - 13) };
     // smear behind the striking limb
     if (id === 'akecheta' && !v.still) { v.fan = (v.fan || []).filter(function (a) { return (a.t -= dt) > 0; }); c.lineCap = c.lineJoin = 'round'; v.fan.forEach(function (a) { var u = a.t / 0.12; c.globalAlpha = u * 0.42; c.strokeStyle = '#35d6c4'; c.lineWidth = 15 * S * u + 2; c.beginPath(); c.moveTo(a.h[0], a.h[1]); c.lineTo(a.k[0], a.k[1]); c.lineTo(a.f[0], a.f[1]); c.stroke(); }); c.globalAlpha = 1; }

@@ -135,6 +135,8 @@ var Roster = (function () {
   function hard(o, k) { if (!o) return; if (o.dmg) o.dmg = Math.round(o.dmg * k); hard(o.fin, k); hard(o.big, k); hard(o.blow, k); hard(o.spit, k); (o.shots || []).forEach(function (z) { if (z[1] !== o.done1) hard(z[1], k); }); (o.spells || []).forEach(function (z) { hard(z, k); }); }
   function finish(ids) { ids.forEach(function (id) { Object.keys(R[id].moves).forEach(function (k) { hard(R[id].moves[k], POW[id] / 100); }); var S = R[id].poses; Object.keys(SHARED).forEach(function (k) { S[k] = SHARED[k]; }); Object.keys(R[id].moves).forEach(function (k) { R[id].moves[k].key = k; R[id].moves[k].btn = k.slice(-1); }); }); }
   finish(['unit', 'scope']);
-  return { all: R, finish: finish, order: ['seamus', 'akecheta', 'viktor', 'storm', 'kora', 'cole', 'tock', 'twins', 'engineer', 'arcanist', 'gourd', 'pop', 'morrow', 'wick', 'scope', 'unit'] };
+  var SIZE = {gourd:1.24,viktor:1.2,unit:1.17,storm:1.13,tock:1.07,kora:1.03,arcanist:1.02,seamus:0.98,cole:0.97,morrow:0.94,akecheta:0.95,wick:0.91,pop:0.87,engineer:0.86,scope:0.85,twins:0.8}; // how big they stand; bigger fighters are easier to hit
+  for (var szk in SIZE) if (R[szk]) { var szf = R[szk], szq = SIZE[szk]; szf.h = Math.max(86, Math.round(szf.h * szq)); if (szq > 1.1) szf.ch = Math.round(szf.ch * szq); szf.w = Math.round(szf.w * (1 + (szq - 1) * 0.6)); }
+  return { all: R, SIZE: SIZE, finish: finish, order: ['seamus', 'akecheta', 'viktor', 'storm', 'kora', 'cole', 'tock', 'twins', 'engineer', 'arcanist', 'gourd', 'pop', 'morrow', 'wick', 'scope', 'unit'] };
 })();
 if (typeof module !== 'undefined') module.exports = Roster;
